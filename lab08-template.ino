@@ -1,6 +1,9 @@
 // الجلسة 8 - قالب المشروع: مهام دورية على FreeRTOS
 // املأ جدول tasks من تصميمك (الاسم بأحرف إنكليزية، C، T، الأولوية)، ثم شغّل وراقب الطرفية.
 // كل مهمة «تعمل» C ms ثم تنام حتى موعدها التالي، وتسجّل زمن استجابتها وأسوأ قيمة له.
+#define RED_LED 18
+#define GREEN_LED 19
+#define YELLOW_LED 21
 
 struct TaskInfo {
   const char *name;
@@ -12,8 +15,10 @@ struct TaskInfo {
 
 TaskInfo tasks[] = {
   // الاسم        C   T    الأولوية   (اترك الأصفار الثلاثة الأخيرة كما هي)
-  { "task1",      1,  10,  2,         0, 0, 0 },
-  { "task2",      2,  20,  1,         0, 0, 0 },
+   { "heart",       1,   4,  4,  0, 0, 0 },
+  { "oxygen",      3,   8,  3,  0, 0, 0 },
+  { "alarm",       4,  20,  2,  0, 0, 0 },
+  { "display",     6,  40,  1,  0, 0, 0 },
 };
 const int N = sizeof(tasks) / sizeof(tasks[0]);
 
@@ -39,20 +44,60 @@ void periodic(void *param) {
   }
 }
 
-void reporter(void *param) {                          // أقل أولوية: يطبع الملخص كل ثانيتين
+
+void reporter(void *param) {
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(2000));
+
     xSemaphoreTake(screenLock, portMAX_DELAY);
+
     Serial.printf("---- t = %lu ms ----\n", millis());
-    for (int i = 0; i < N; i++)
+
+    bool deadlineMissed = false;
+    bool closeToDeadline = false;
+
+    for (int i = 0; i < N; i++) {
+
       Serial.printf("%-10s C=%2lu T=%3lu prio=%u  runs=%4lu  worst=%3lu ms  misses=%lu\n",
-                    tasks[i].name, tasks[i].C, tasks[i].T, (unsigned)tasks[i].prio,
+                    tasks[i].name, tasks[i].C, tasks[i].T,
+                    (unsigned)tasks[i].prio,
                     tasks[i].runs, tasks[i].worst, tasks[i].misses);
+
+      if (tasks[i].misses > 0) {
+        deadlineMissed = true;
+      }
+
+      if (tasks[i].worst * 10 >= tasks[i].T * 8) {
+        closeToDeadline = true;
+      }
+    }
+
+    // التحكم بالأضواء
+if (deadlineMissed) {
+          digitalWrite(RED_LED, HIGH);
+      digitalWrite(YELLOW_LED, LOW);
+      digitalWrite(GREEN_LED, LOW);
+    }
+    else if (closeToDeadline) {
+      digitalWrite(RED_LED, LOW);
+      digitalWrite(YELLOW_LED, HIGH);
+      digitalWrite(GREEN_LED, LOW);
+    }
+    else {
+      digitalWrite(RED_LED, LOW);
+      digitalWrite(YELLOW_LED, LOW);
+      digitalWrite(GREEN_LED, HIGH);
+    }
+
     xSemaphoreGive(screenLock);
   }
 }
 
 void setup() {
+  pinMode(RED_LED, OUTPUT);
+pinMode(GREEN_LED, OUTPUT);
+pinMode(YELLOW_LED, OUTPUT);
+
   Serial.begin(115200);
   screenLock = xSemaphoreCreateMutex();
 
